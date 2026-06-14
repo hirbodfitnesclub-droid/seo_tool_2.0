@@ -1,4 +1,4 @@
-import { applyQuotaLens, sortByFinalScore, FinalCandidate, QuotaAllocation } from '../quota/quotaService';
+import { applyQuotaLens, FinalCandidate, QuotaAllocation } from '../quota/quotaService';
 
 /**
  * @file lensPipeline.ts
@@ -242,21 +242,13 @@ export function buildFinalCandidateList(params: {
 
   // اگر سهمیه فعال نباشد
   if (!quota) {
+    // موتور قبلاً ترتیبِ نهایی (حلقه↑ سپس ایمپرشن↓) را تثبیت کرده؛ اینجا فقط عبور می‌دهیم و هرگز بازچینش نمی‌کنیم.
     const listWithScore = candidates.map((c) => ({
       ...c,
-      finalScore: typeof c.score === 'number' ? c.score : 0,
+      finalScore: typeof c.score === 'number' ? c.score : 0, // گذر مستقیم؛ هیچ ضربی اعمال نمی‌شود
       quotaLabel: 'unmanaged' as const,
     }));
-
-    const sorted = [...listWithScore].sort((a, b) => {
-      const scoreA = typeof a.finalScore === 'number' ? a.finalScore : 0;
-      const scoreB = typeof b.finalScore === 'number' ? b.finalScore : 0;
-      if (scoreB !== scoreA) {
-        return scoreB - scoreA;
-      }
-      return (a.page_id || 0) - (b.page_id || 0);
-    });
-    return limitTemporalTours(sorted, false);
+    return limitTemporalTours(listWithScore, false);
   }
 
   // اگر سهمیه فعال باشد
@@ -300,70 +292,12 @@ export function buildFinalCandidateList(params: {
     return true; // تورهای عمومی یا در صورت زماندار نبودن سورس، همیشه عبور میکنند
   });
 
-  // محاسبه امتیاز نهایی ترکیبی (finalScore) بدون Temporal Multiplier
-  const finalList = listReadyForScoring.map((c: any) => {
-    const baseScore = typeof c.score === 'number' ? c.score : 0;
-    const iWeight = typeof c.impressionWeight === 'number' ? c.impressionWeight : 1;
-    const finalScore = baseScore * iWeight;
-
-    return {
-      ...c,
-      finalScore,
-    };
-  });
-
-  // مرتب‌سازی نهایی، تعیین امتیاز نهایی و دیکتاتوری کامل پایپ‌لاین
-  let sortedFinal = [...finalList].sort((a, b) => {
-    const scoreA = typeof a.finalScore === 'number' ? a.finalScore : 0;
-    const scoreB = typeof b.finalScore === 'number' ? b.finalScore : 0;
-    if (scoreB !== scoreA) {
-      return scoreB - scoreA;
-    }
-    return (a.page_id || 0) - (b.page_id || 0);
-  });
-
-  // اعمال ضریب ۱.۲ برای ۲۰ کاندیدای اول تحت شرایط ذکر شده
-  if (quota && useImpressionBonus) {
-    const top20 = sortedFinal.slice(0, 20);
-    const rest = sortedFinal.slice(20);
-
-    const boostedTop20 = top20.map((c) => {
-      const iWeight = typeof c.impressionWeight === 'number' ? c.impressionWeight : 1;
-      const title = c.title || '';
-      const isHotel = title.includes('هتل') || title.includes('اقامتگاه') || /\d+\s*ستاره/.test(title);
-
-      let categories = c.categories;
-      if (typeof categories === 'string') {
-        try {
-          categories = JSON.parse(categories);
-        } catch {
-          categories = {};
-        }
-      }
-      const candCity = (c.city || (categories && typeof categories === 'object' ? categories['شهر_یا_جزیره_مقصد'] : '') as string || '').trim();
-      const candCountry = (c.country || (categories && typeof categories === 'object' ? categories['کشور_مقصد'] : '') as string || '').trim();
-
-      const sameDest = sourcePageTitle ? isSameDestination(sourcePageTitle, candCity, candCountry) : false;
-
-      if (iWeight >= 1.5 && !isTemporalTour(c) && !isHotel && sameDest) {
-        return {
-          ...c,
-          finalScore: (c.finalScore ?? c.score) * 1.2,
-          impressionBonusApplied: true,
-        };
-      }
-      return c;
-    });
-
-    sortedFinal = [...boostedTop20, ...rest].sort((a, b) => {
-      const scoreA = typeof a.finalScore === 'number' ? a.finalScore : 0;
-      const scoreB = typeof b.finalScore === 'number' ? b.finalScore : 0;
-      if (scoreB !== scoreA) {
-        return scoreB - scoreA;
-      }
-      return (a.page_id || 0) - (b.page_id || 0);
-    });
-  }
+  // سند بند ۵: «خروجیِ موتور مرتبِ نهایی است؛ downstream فقط مصرف می‌کند.»
+  // هیچ فرمول ضربیِ score×impression و هیچ بازچینشِ امتیازی مجاز نیست؛ ایمپرشن قبلاً درونِ حلقه (در خود موتور) لحاظ شده.
+  const sortedFinal = listReadyForScoring.map((c: any) => ({
+    ...c,
+    finalScore: typeof c.score === 'number' ? c.score : 0, // گذر مستقیم از امتیازِ حلقه‌ایِ موتور
+  }));
 
   return limitTemporalTours(sortedFinal, false);
 }

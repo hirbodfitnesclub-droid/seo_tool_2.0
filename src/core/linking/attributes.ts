@@ -259,9 +259,6 @@ export function parsePage(page: Page): PageFeatures {
   }
 
   // ۵. تعیین پرچم‌های کمکی
-  // تعیین تجمیعی/عام بودن
-  const isAggregate = normTitle === 'تور' || normTitle === 'تور خارجی' || normTitle === 'تورهای خارجی' || normTitle === 'تور مسافرتی';
-
   // تعیین داخلی/خارجی بودن
   let isDomestic = false;
   if (country) {
@@ -292,6 +289,19 @@ export function parsePage(page: Page): PageFeatures {
     normTitle.includes('پرواز') ||
     normTitle.includes('کشتی') ||
     normTitle.includes('زمینی');
+
+  // تشخیص صفحهٔ عام/تجمیعی — دو مسیر: (۱) عبارتِ عامِ پوششی، (۲) فقدانِ کاملِ لنگرِ مکانی و بُعد تخصصی
+  const GENERIC_AGGREGATE_TITLES = [
+    'تور', 'تورها',
+    'تور مسافرتی', 'تورهای مسافرتی',
+    'تور خارجی', 'تورهای خارجی', 'تور خارجه', 'تورهای خارجه',
+    'تور داخلی', 'تورهای داخلی'
+  ];
+  const isGenericTitle = GENERIC_AGGREGATE_TITLES.some(g => normTitle === normalizeText(g));
+  // لنگرِ مکانی = حداقل یکی از شهر/کشور/قاره پر باشد. صفحهٔ قاره (region پر) صفحهٔ عام نیست.
+  const hasGeoAnchor = city !== null || country !== null || region !== null;
+  const isStructurallyAggregate = !hasGeoAnchor && !hasSpecializedDimension;
+  const isAggregate = isGenericTitle || isStructurallyAggregate;
 
   const isHub = !isAggregate && !hasSpecializedDimension && (city !== null || country !== null || region !== null);
 

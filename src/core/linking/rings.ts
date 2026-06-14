@@ -81,6 +81,15 @@ export function assignRing(src: PageFeatures, tgt: PageFeatures): { ring: number
       return { ring: 0, tag: 'OCCASION' };
     }
 
+    // --- مجاورِ طیفِ قیمت/ستاره در هم‌مقصد → R3 (سند بند ۳.۳: ±۱ بازهٔ قیمت/ستاره) ---
+    // قطبِ مقابل را دیوار قطبیت قبلاً حذف کرده؛ اینجا فقط حالتِ «منبع قطب‌دار ↔ مقصد خنثی» (یک پله فاصله) می‌ماند.
+    if (src.intentAxis === 'PRICE' && src.pricePole !== null && tgt.pricePole === null) {
+      return { ring: 3, tag: 'PRICE' };
+    }
+    if ((src.intentAxis === 'HOTEL' || src.starPole !== null) && src.starPole !== null && tgt.starPole === null && tgt.star !== null) {
+      return { ring: 3, tag: 'HOTEL' };
+    }
+
     // --- حلقه R1: همان مقصد، ابعاد دیگر مجاز ---
     if (tgt.hotel !== null || tgt.starPole !== null) {
       return { ring: 1, tag: 'HOTEL' };
