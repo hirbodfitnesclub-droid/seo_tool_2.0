@@ -3,7 +3,7 @@
  * مطابق محاسبات بخش ۳.۴ سند ARCHITECTURE.md و تسک ۵ نقشه راه
  */
 
-import { PageFeatures } from './attributes';
+import { PageFeatures, isFieldMatch } from './attributes';
 import { MONTH_TO_SEASON } from './dictionaries';
 
 export interface CandidateWithTags {
@@ -69,8 +69,20 @@ export function selectCandidates(
 
   // محاسبه پیش‌فرص حضور هاب یا والدهای زمانی در کل بستر کاندیداها جهت اعمال قانون نماینده
   // اگر صفحه‌ای با سطح فصل وجود دارد (season پر و month خالی)، ترجیح می‌دهیم ماه حذف شود
-  const hasSeasonLevelPage = (seasonName: string): boolean => {
-    return sorted.some(c => c.tgt.season === seasonName && c.tgt.month === null);
+  // هم‌مقصد بودنِ دو صفحه (شهر یکسان، یا — وقتی شهر نیست — کشور یکسان)
+  const isSameDest = (a: PageFeatures, b: PageFeatures): boolean =>
+    (a.city !== null && b.city !== null && isFieldMatch(a.city, b.city)) ||
+    (a.city === null && b.city === null && a.country !== null && b.country !== null && isFieldMatch(a.country, b.country));
+
+  // قانون نماینده فقط «درونِ همان مقصد» اعمال می‌شود:
+  // صفحهٔ سطح‌فصلِ همان مقصد، ماه‌های همان فصلِ همان مقصد را پوشش می‌دهد.
+  // (قبلاً این بررسی سراسری بود و مثلاً «کیش زمستان» ماه‌های زمستانِ «قشم» را حذف می‌کرد.)
+  const hasSeasonLevelPageForDest = (item: { tgt: PageFeatures }): boolean => {
+    return sorted.some(c =>
+      c.tgt.season === item.tgt.season &&
+      c.tgt.month === null &&
+      isSameDest(c.tgt, item.tgt)
+    );
   };
 
   // شمارنده‌ها برای اعمال محدودیت برچسب‌ها و فصول در هر تگ به صورت پویا
@@ -80,7 +92,7 @@ export function selectCandidates(
   const canAcceptWithSoftCaps = (item: { tgt: PageFeatures; ring: number; tag: string }): boolean => {
     // بررسی قانون نماینده در بعد زمان
     if (item.tgt.month !== null && item.tgt.season !== null) {
-      if (hasSeasonLevelPage(item.tgt.season) && !isHighDemandOccasion(item.tgt)) {
+      if (hasSeasonLevelPageForDest(item) && !isHighDemandOccasion(item.tgt)) {
         return false; // حذف ماه به علت حضور صفحهٔ فصل به عنوان نماینده اصلی
       }
     }
@@ -125,7 +137,7 @@ export function selectCandidates(
 
       // در پر سازی تکمیلی نیز قانون نماینده زمانی باید اعمال شود تا کیفیت حفظ گردد
       if (item.tgt.month !== null && item.tgt.season !== null) {
-        if (hasSeasonLevelPage(item.tgt.season) && !isHighDemandOccasion(item.tgt)) {
+        if (hasSeasonLevelPageForDest(item) && !isHighDemandOccasion(item.tgt)) {
           continue; // ماه همچنان به دلیل وجود فصل نماینده فیلتر است
         }
       }

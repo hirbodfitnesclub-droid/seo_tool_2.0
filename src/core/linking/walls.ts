@@ -76,14 +76,26 @@ export function temporalWall(src: PageFeatures, tgt: PageFeatures): boolean {
   // تضاد در ترک زمانی (مثلا خورشیدی با رویداد زیارتی قمری مخلوط نشود)
   if (src.timeTrack && tgt.timeTrack && src.timeTrack !== tgt.timeTrack) return false;
 
-  // در مسیر خورشیدی، فقط هم‌فصل و فصل بعد مجاز است
+  // در مسیر خورشیدی: مدلِ فصلی وابسته به «هم‌مقصد بودن» است.
+  //  • هم‌مقصد (همان شهر/کشور): هم‌فصل + فصلِ بعد مجاز (تداومِ زمانیِ همان مقصد، مثل قشم مهر → قشم دی).
+  //  • بین‌مقصدی (شهر/کشورِ متفاوت): فقط هم‌فصل مجاز؛ فصلِ بعدِ یک شهرِ دیگر = ناهماهنگیِ زمانی
+  //    (مثل کوش‌آداسیِ تابستان → وانِ پاییز) و حذف می‌شود.
   if (src.timeTrack === 'solar' && src.season && tgt.season) {
     const srcIdx = SEASON_ORDER.indexOf(src.season);
     const tgtIdx = SEASON_ORDER.indexOf(tgt.season);
     if (srcIdx !== -1 && tgtIdx !== -1) {
+      const sameDest =
+        (src.city !== null && tgt.city !== null && isFieldMatch(src.city, tgt.city)) ||
+        (src.city === null && tgt.city === null && src.country !== null && tgt.country !== null && isFieldMatch(src.country, tgt.country));
       const allowedNextIdx = (srcIdx + 1) % 4; // فصل بعد به صورت چرخه‌ای
-      if (tgtIdx !== srcIdx && tgtIdx !== allowedNextIdx) {
-        return false; // فصل‌های گذشته یا مخالف ممنوع است
+      if (sameDest) {
+        if (tgtIdx !== srcIdx && tgtIdx !== allowedNextIdx) {
+          return false; // هم‌مقصد: فصلِ گذشته/مقابل ممنوع
+        }
+      } else {
+        if (tgtIdx !== srcIdx) {
+          return false; // بین‌مقصدی: فقط هم‌فصل مجاز
+        }
       }
     }
   }
